@@ -62,6 +62,10 @@ void FsmBusy::run(Mat &img)
     if (!params->config.busy) // 该模式未启用
         return;
 
+    // 本圈已选择其他任务（停车场/Y岔路）时，施工区不再检测
+    if (params->lapTask != 0 && params->lapTask != 1)
+        return;
+
     resultObs = PredictResult();
 
     // 调试：步骤变化 + ENABLE 阶段的箭头情况（每 15 帧一行，防刷屏）
@@ -144,7 +148,12 @@ void FsmBusy::run(Mat &img)
         else if (countRec > 0)
             countRec--; // 抖动容忍：漏一帧不清零
         if (countRec >= 3)
+        {
+            params->lapTask = 1; // 锁定本圈任务：施工区
+            printf("[Task] lap=%d -> 施工区\n", params->currentLap);
+            fflush(stdout);
             setStep(Step::ENABLE); // 确认进入施工区
+        }
         break;
     }
 

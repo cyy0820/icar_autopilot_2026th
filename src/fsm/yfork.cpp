@@ -65,6 +65,14 @@ void FsmYfork::run(Mat &img)
         return;
     }
 
+    // 本圈已选择其他任务（施工区/停车场）时，Y岔路不再检测
+    if (params->lapTask != 0 && params->lapTask != 3)
+    {
+        if (enable || step != Step::NONE)
+            reset(); // 清除残留状态，避免影响其他任务的模式判断
+        return;
+    }
+
     frameNo++; // 检测窗口计数
 
     // park退出时通知yfork复位，防止残留forkSeen误触发
@@ -177,6 +185,12 @@ bool FsmYfork::handle(Mat &img)
     {
         if (detectYfork(img))
         {
+            if (!forkSeen) // 首次确认，锁定本圈任务为Y岔路
+            {
+                params->lapTask = 3;
+                printf("[Task] lap=%d -> Y岔路\n", params->currentLap);
+                fflush(stdout);
+            }
             forkSeen = true;
             params->yforkGuiding = true; // 检测到fork，阻止station
         }
@@ -199,6 +213,8 @@ bool FsmYfork::handle(Mat &img)
         selectLeft = params->config.currentLapConfig->yforkLeft;
         params->yforkBranch = selectLeft ? 1 : 2;
         params->yforkGuiding = true; // 进入引导前阻止station
+        printf("[Yfork] 方向: %s (yforkLeft=%d)\n", selectLeft ? "LEFT" : "RIGHT", (int)selectLeft);
+        fflush(stdout);
 
         step = Step::ENTER;
         counterYfork = 0;
@@ -293,6 +309,13 @@ bool FsmYfork::detectYfork(Mat &img)
     {
         countForkHit = 0;
         return false;
+    }
+
+    // 画面里有施工区标志 → 说明前方是施工区入口，不是 Y 型岔路
+    for (int i = 0; i < params->results.size(); i++)
+    {
+        if (params->results[i].type == LABEL_BUSY && params->results[i].score >= 0.3f)
+            return false;
     }
 
     // 画面里有 PARK 标志 → 说明这里是停车区/车位标识区，不是 Y 型岔路。

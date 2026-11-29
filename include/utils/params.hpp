@@ -298,6 +298,12 @@ public:
             config.lap3.obstacle = lap3Config.value("obstacle", true);
             config.lap3.busyStopEnable = lap3Config.value("busyStopEnable", false);
             config.lap3.busyStopPoint = lap3Config.value("busyStopPoint", 0);
+
+            // Y型岔路口方向改为全局配置：只改"通用配置参数.yforkLeft"一处，三圈统一生效
+            bool yforkLeftGlobal = configs["通用配置参数"].value("yforkLeft", false);
+            config.lap1.yforkLeft = yforkLeftGlobal;
+            config.lap2.yforkLeft = yforkLeftGlobal;
+            config.lap3.yforkLeft = yforkLeftGlobal;
         }
         catch (const nlohmann::detail::exception &e)
         {
@@ -335,6 +341,7 @@ public:
     bool stationStarted = false;        // station已触发检测（pressTimer启动）
     bool yforkGuiding = false;          // yfork正在强制引导转弯（期间station不检测）
     int yforkBranch = 0;                // yfork分支：0=无, 1=左, 2=右
+    int lapTask = 0;                    // 本圈已选任务：0=未选, 1=施工区, 2=停车场, 3=Y岔路（换圈清零）
     bool busyZone = false;              // 施工区标志（station据此调整检测参数）
     bool takeoverJustEnded = false;     // 手动接管刚结束（station据此复位计数）
     int alertCountdown = 0;             // 蜂鸣器报警倒计时（帧数）

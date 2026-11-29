@@ -74,6 +74,10 @@ void FsmPark::run(Mat &img)
     if (!params->config.park) // 该模式未启用
         return;
 
+    // 本圈已选择其他任务（施工区/Y岔路）时，停车场不再检测
+    if (params->lapTask != 0 && params->lapTask != 2)
+        return;
+
     if (step != Step::NONE)
         params->track->spurroad.clear(); // 停车场活动期间清除岔路红点，防止yfork误检
 
@@ -110,6 +114,7 @@ void FsmPark::run(Mat &img)
         for (int i = 0; i < params->results.size(); i++)
         {
             if (params->results[i].type == LABEL_PARK &&
+                params->results[i].score >= 0.65f && // 停车场标志置信度≥65%
                 params->results[i].height < 100 && params->results[i].width < 90 &&
                 params->results[i].x > COLSIMAGE / 2) // AI标志：停车场
                 countRes++;
@@ -117,6 +122,8 @@ void FsmPark::run(Mat &img)
 
         if (countRes >= 3)
         {
+            params->lapTask = 2; // 锁定本圈任务：停车场
+            std::cout << "[Task] lap=" << params->currentLap << " -> 停车场" << std::endl;
             setStep(Step::ENABLE); // 设置停车场新步骤
             std::cout << "[DEBUG] Entered PARK Step::ENABLE at countRes=" << countRes << std::endl;
         }
@@ -141,7 +148,14 @@ void FsmPark::run(Mat &img)
         if (timeout > 80) // 超时退出停车状态
             reset();      // 停车场数据复位
 
-        if (findSymbols(params->results, LABEL_PARK)) // 搜索AI标志：停车场
+        bool parkSeen = false; // 搜索AI标志：停车场（置信度≥65%）
+        for (int i = 0; i < params->results.size(); i++)
+            if (params->results[i].type == LABEL_PARK && params->results[i].score >= 0.65f)
+            {
+                parkSeen = true;
+                break;
+            }
+        if (parkSeen)
             countSes = 0;
 
         if (countSes > 30)         // 停车场Park标志丢失后，倒计时15场图像开始左转向: 25场

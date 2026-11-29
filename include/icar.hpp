@@ -188,6 +188,7 @@ private:
             params->alertCountdown = 0;                // 复位蜂鸣器报警
             params->alertDecelCount = 0;               // 复位报警减速
             params->busyAlertCountdown = 0;            // 复位施工区蜂鸣
+            params->lapTask = 0;                       // 新一圈重新按识别结果选任务
         }
 
         if (params->mode == FsmMode::STATION ||
@@ -312,9 +313,8 @@ private:
                 params->mode = stationMode;
         }
 
-        // 全局障碍物检测（锥桶/行人），施工区/停车场/Y型岔路口期间不检测
+        // 全局障碍物检测（锥桶/行人），停车场/Y型岔路口期间不检测；施工区内也生效
         if (params->config.obstacle &&
-            params->mode != FsmMode::BUSY &&
             params->mode != FsmMode::PARK &&
             params->mode != FsmMode::YFORK)
             fsmFactory.obstacle->run(img);
