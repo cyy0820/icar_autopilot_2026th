@@ -75,11 +75,12 @@ public:
                     + (error - errorLast) * params->config.turnD
                     + errorSum * params->config.turnI;
         errorLast = error;
-        params->ctrl.servo = (uint16_t)(PWMSERVOMID + pwmDiff); // PWM转换
-        if (params->ctrl.servo > PWMSERVOMAX)
-            params->ctrl.servo = PWMSERVOMAX;
-        else if (params->ctrl.servo < PWMSERVOMIN)
-            params->ctrl.servo = PWMSERVOMIN;
+        int servo = PWMSERVOMID + pwmDiff; // PWM转换
+        if (servo > PWMSERVOMAX)           // 先夹限再转uint16_t，避免负值回绕成满舵
+            servo = PWMSERVOMAX;
+        else if (servo < PWMSERVOMIN)
+            servo = PWMSERVOMIN;
+        params->ctrl.servo = (uint16_t)servo;
     }
 
     /**

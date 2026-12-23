@@ -54,7 +54,7 @@ int main(int argc, char const *argv[])
          << " height = " << height << endl;
 
     // 目标检测类(AI模型文件)
-    shared_ptr<Detection> detection = make_shared<Detection>("../res/models/yolov3_mobilenet_v1", 0.3);
+    shared_ptr<Detection> detection = make_shared<Detection>("../res/models/yolov3_12cls_20261209", 0.3);
 
     // 读取xml中的相机标定参数
     cameraMatrix = cv::Mat(3, 3, CV_32FC1, Scalar::all(0)); // 摄像机内参矩阵

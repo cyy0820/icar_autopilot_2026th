@@ -37,6 +37,18 @@ void Track::handle(Mat img)
 }
 
 /**
+ * @brief 指定起始扫描行的赛道线识别（用于跳过车下的斑马线）
+ *
+ * @param img 赛道识别基准图像
+ * @param rowStart 起始行；0 或大于默认底部行时按默认底部处理
+ */
+void Track::handle(Mat img, uint16_t rowStart)
+{
+    imgShare = img;
+    handle(false, rowStart);
+}
+
+/**
  * @brief 赛道线识别
  *
  * @param isResearch 是否重复搜索
@@ -67,7 +79,11 @@ void Track::handle(bool isResearch, uint16_t rowStart)
         validRowsLeft = 0;                   // 边缘有效行数（左）
         validRowsRight = 0;                  // 边缘有效行数（右）
         flagStartBlock = true;               // 搜索到色块起始行的标志（行）
-        rowStart = ROWSIMAGE - rowCutBottom; // 默认底部起始行
+        // 0 表示默认底部；允许调用方指定更高的起始行（跳过车下斑马线）
+        if (rowStart == 0 || rowStart > ROWSIMAGE - rowCutBottom)
+            rowStart = ROWSIMAGE - rowCutBottom;
+        if (rowStart <= rowCutUp + 1)
+            rowStart = rowCutUp + 2;
     }
     else
     {

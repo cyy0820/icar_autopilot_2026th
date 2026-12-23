@@ -139,6 +139,18 @@ private:
             detection->inference(img);
             std::lock_guard<std::mutex> lock_result(mtxRes);
             params->results = detection->results;
+
+            // 颜色校验：绿底“通行”箭头与蓝底“停车场”牌都是圆形标志，
+            // 模型会把绿箭头误判成 park（12类里没有通行类），
+            // 框内绿色像素明显多于蓝色时剔除该误检。
+            for (auto it = params->results.begin(); it != params->results.end();)
+            {
+                if (it->type == LABEL_PARK && isGreenSign(img, *it))
+                    it = params->results.erase(it);
+                else
+                    ++it;
+            }
+
             // 道闸识别日志：有 gate 就报（每 15 帧最多一次，防刷屏）
             {
                 static int gateCnt = 0;
@@ -517,7 +529,45 @@ public:
 
         //[04] 赛道识别（手动接管时跳过）
         if (!fsmFactory.busy->isInManualTakeover())
-            params->track->handle(imgBin);
+        {
+            // 车下有斑马线时，白条纹会被二值图拆成多个窄块，底部锚点丢失后
+            // 单边外推会把中心推到 275/61，舵机直接打满 1360/1720。
+            // 检测到下方大块 cross 时从斑马线上方扫线；AI 看不到（已压到车下）后
+            // 继续按住约1秒，否则斑马线还会污染底部锚点。
+            static int crossSkipHold = 0;
+            static uint16_t crossSkipRow = 0;
+            uint16_t trackStartRow = 0;
+            int crossTop = -1, crossBottom = -1;
+            for (size_t i = 0; i < params->results.size(); i++)
+            {
+                const PredictResult &r = params->results[i];
+                if (r.type == LABEL_CROSS && r.width > 100 && r.height > 20)
+                {
+                    int bottom = r.y + r.height;
+                    if (bottom > crossBottom)
+                    {
+                        crossBottom = bottom;
+                        crossTop = r.y;
+                    }
+                }
+            }
+            if (crossBottom > ROWSIMAGE * 0.7 && crossTop > ROWSIMAGE / 4)
+            {
+                trackStartRow = (uint16_t)(crossTop > 6 ? crossTop - 6 : 0);
+                crossSkipRow = trackStartRow;
+                if (crossSkipHold == 0)
+                    printf("[CrossSkip] start row=%d\n", (int)trackStartRow);
+                crossSkipHold = 30; // 约1秒，覆盖斑马线从车下通过的时间
+            }
+            else if (crossSkipHold > 0)
+            {
+                crossSkipHold--;
+                trackStartRow = crossSkipRow;
+                if (crossSkipHold == 0)
+                    printf("[CrossSkip] end\n");
+            }
+            params->track->handle(imgBin, trackStartRow);
+        }
         if (params->config.debug)
         {
             show->setNewWindow(1, "Bin", imgBin);

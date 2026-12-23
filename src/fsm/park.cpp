@@ -114,7 +114,7 @@ void FsmPark::run(Mat &img)
         for (int i = 0; i < params->results.size(); i++)
         {
             if (params->results[i].type == LABEL_PARK &&
-                params->results[i].score >= 0.65f && // 停车场标志置信度≥65%
+                params->results[i].score >= 0.70f && // 停车场标志置信度≥70%
                 params->results[i].height < 100 && params->results[i].width < 90 &&
                 params->results[i].x > COLSIMAGE / 2) // AI标志：停车场
                 countRes++;
@@ -125,7 +125,6 @@ void FsmPark::run(Mat &img)
             params->lapTask = 2; // 锁定本圈任务：停车场
             std::cout << "[Task] lap=" << params->currentLap << " -> 停车场" << std::endl;
             setStep(Step::ENABLE); // 设置停车场新步骤
-            std::cout << "[DEBUG] Entered PARK Step::ENABLE at countRes=" << countRes << std::endl;
         }
 
         if (countRes > 0) // 识别AI标志后开始场次计数
@@ -148,9 +147,9 @@ void FsmPark::run(Mat &img)
         if (timeout > 80) // 超时退出停车状态
             reset();      // 停车场数据复位
 
-        bool parkSeen = false; // 搜索AI标志：停车场（置信度≥65%）
+        bool parkSeen = false; // 搜索AI标志：停车场（置信度≥70%）
         for (int i = 0; i < params->results.size(); i++)
-            if (params->results[i].type == LABEL_PARK && params->results[i].score >= 0.65f)
+            if (params->results[i].type == LABEL_PARK && params->results[i].score >= 0.70f)
             {
                 parkSeen = true;
                 break;
@@ -178,7 +177,8 @@ void FsmPark::run(Mat &img)
         if (fork.score > 0) // 检测到AI标志
         {
             countSes = 0; // 定时入库关闭 | 仅依靠AI标志转向
-            if ((fork.y + fork.height / 2) > ROWSIMAGE * 0.35)
+            // CHOICE 箭头到画面中下部就起转；0.45 偏晚，提前到 0.40（越早起转越容易切左线）
+            if ((fork.y + fork.height / 2) > ROWSIMAGE * 0.40)
                 countRes++;
             if (countRes > 1)
                 setStep(Step::FORKIN); // 设置停车场新步骤
@@ -321,7 +321,6 @@ void FsmPark::run(Mat &img)
         //[03] 空闲车位检测
         if (spots.forks.size() == 2) // 当AI图像同时检测到两个岔路箭头时判断车位是否空闲
         {
-            std::cout << "[Park] Found 2 forks, checking spots..." << std::endl;
             // 已通过setParkSpotOverride指定目标车位，非目标车位由FORKIN init标记，
             // 不进行车辆检测（避免假车/他车误分类到目标车位；PredictResult默认未初始化，
             // carPark.score为随机值会导致所有车位被误判为已占用）
@@ -336,35 +335,24 @@ void FsmPark::run(Mat &img)
             float fork1_center = spots.forks[1].y + spots.forks[1].height / 2;
             float threshold = ROWSIMAGE * spotDown;
 
-            std::cout << "[Park] Fork center check - fork0_center=" << fork0_center
-                      << ", fork1_center=" << fork1_center
-                      << ", threshold=" << threshold << std::endl;
-
             if (fork0_center > threshold || fork1_center > threshold)
             {
                 spots.countRes++;
-                std::cout << "[Park] Fork positions: fork0_y=" << fork0_center
-                          << ", fork1_y=" << fork1_center << std::endl;
             }
             else
                 spots.countRes = 0;
             if (spots.countRes > 1) // 开始确认驶入车位号
             {
+                if (!spots.checked)
+                    std::cout << "[Park] Spots checked = true!" << std::endl;
                 spots.checked = true;
                 spots.countRes = 0;
-                std::cout << "[Park] Spots checked = true!" << std::endl;
             }
         }
 
         //[04] 入库检测
         if (spots.checked && params->config.spot) // 车位停车使能
         {
-            std::cout << "[Park] spotEnable[0]=" << spots.spotEnable[0]
-                      << ", spotEnable[1]=" << spots.spotEnable[1]
-                      << ", spotEnable[2]=" << spots.spotEnable[2]
-                      << ", spotEnable[3]=" << spots.spotEnable[3] << std::endl;
-            std::cout << "[Park] forks.size()=" << spots.forks.size() << std::endl;
-
             // 远处车位 1/4号（左前/右前）→ 第一个叉
             if (spots.spotEnable[0] || spots.spotEnable[3])
             {
@@ -647,14 +635,6 @@ void FsmPark::show(Mat &img)
             cv::rectangle(img, rect, cv::Scalar(0, 0, 255), 1);
         }
 
-        // 透视变换视角
-        Mat imgIpm = Mat::zeros(Size(COLSIMAGEIPM, ROWSIMAGEIPM), CV_8UC3); // 创建全黑图像
-        for (int i = 0; i < spots.carsIpm.size(); i++)
-            circle(imgIpm, Point(spots.carsIpm[i].x, spots.carsIpm[i].y), 3, Scalar(0, 0, 255), -1);
-
-        for (int i = 0; i < spots.forksIpm.size(); i++)
-            circle(imgIpm, Point(spots.forksIpm[i].x, spots.forksIpm[i].y), 3, Scalar(0, 255, 0), -1);
-
         // 绘制所有4个车位标签（实际布局：左前=1，左后=2，右后=3，右前=4）
         // 绿色=空闲(spotEnable=true)，红色=占用(spotEnable=false)
         if (spots.forks.size() > 0)
@@ -677,8 +657,6 @@ void FsmPark::show(Mat &img)
             putText(img, "4", Point(COLSIMAGE - 31, spots.forks[1].y + spots.forks[1].height / 2),
                     cv::FONT_HERSHEY_TRIPLEX, 0.5, c4, 0.5);
         }
-        savePicture("../res/samples/imgs/", imgIpm);
-        savePicture("../res/samples/imgs/", img);
         break;
     }
     case Step::ENTER:
@@ -906,32 +884,14 @@ bool FsmPark::findSymbols(vector<PredictResult> results, int label, PredictResul
 vector<PredictResult> FsmPark::findParkStation(vector<PredictResult> results)
 {
     vector<PredictResult> resFork;
-    std::cout << "[Park] findParkStation: Searching in " << results.size() << " results" << std::endl;
-
     for (int i = 0; i < results.size(); i++)
     {
         if (results[i].type == LABEL_FORK)
         {
-            std::cout << "[Park] Found fork[" << i << "]: x=" << results[i].x
-                      << ", y=" << results[i].y
-                      << ", w=" << results[i].width
-                      << ", h=" << results[i].height
-                      << ", score=" << results[i].score << std::endl;
-
             if (results[i].width < 100 && results[i].height < 120 && results[i].y > 15)
-            {
                 resFork.push_back(results[i]);
-                std::cout << "[Park] Fork[" << i << "] added to resFork" << std::endl;
-            }
-            else
-            {
-                std::cout << "[Park] Fork[" << i << "] filtered out (size=" << results[i].width << "x" << results[i].height
-                          << ", y=" << results[i].y << ")" << std::endl;
-            }
         }
     }
-
-    std::cout << "[Park] Total forks after initial filter: " << resFork.size() << std::endl;
 
     vector<PredictResult> resSpot;   // size=0:无停车位，size=1:停车位1/2，size=2:停车位1/2/3/4
     vector<PredictResult> resFilter; // 滤波后的坐标
@@ -939,97 +899,58 @@ vector<PredictResult> FsmPark::findParkStation(vector<PredictResult> results)
     if (resFork.size() < 1) // 未检测AI标志
         return resSpot;
 
-    if (resFork.size() > 0)
-    {
-        resFilter.push_back(resFork[0]);
-        std::cout << "[Park] Added first fork to filter" << std::endl;
+    resFilter.push_back(resFork[0]);
 
-        for (int i = 1; i < resFork.size(); i++) // Start from 1 since index 0 is already added
+    for (int i = 1; i < resFork.size(); i++) // Start from 1 since index 0 is already added
+    {
+        for (int n = 0; n < resFilter.size(); n++)
         {
-            bool added = false;
-            for (int n = 0; n < resFilter.size(); n++)
+            PointX centerFilter = getResultCenter(resFilter[n]);
+            PointX centerResult = getResultCenter(resFork[i]);
+            if (centerFilter.x > 0 && centerFilter.y > 0 &&
+                centerResult.x > 0 && centerResult.y > 0) // 数据有效
             {
-                PointX centerFilter = getResultCenter(resFilter[n]);
-                PointX centerResult = getResultCenter(resFork[i]);
-                if (centerFilter.x > 0 && centerFilter.y > 0 &&
-                    centerResult.x > 0 && centerResult.y > 0) // 数据有效
+                // 纵向【或】横向有明显差异 → 视为不同的车位箭头。
+                // 原来只比 y，并排的两个箭头 y 几乎相同，会被当成重复合并成一个。
+                bool farY = abs(centerFilter.y - centerResult.y) > 30;
+                bool farX = abs(centerFilter.x - centerResult.x) > 30;
+                if (farY || farX)
                 {
-                    // 纵向【或】横向有明显差异 → 视为不同的车位箭头。
-                    // 原来只比 y，并排的两个箭头 y 几乎相同，会被当成重复合并成一个。
-                    bool farY = abs(centerFilter.y - centerResult.y) > 30;
-                    bool farX = abs(centerFilter.x - centerResult.x) > 30;
-                    if (farY || farX)
+                    bool newFork = true;
+                    for (int y = 0; y < resFilter.size(); y++) // 重复筛选
                     {
-                        bool newFork = true;
-                        for (int y = 0; y < resFilter.size(); y++) // 重复筛选
+                        PointX centerF = getResultCenter(resFilter[y]);
+                        if (abs(centerF.y - centerResult.y) <= 30 &&
+                            abs(centerF.x - centerResult.x) <= 30) // 两向都接近才算重复
                         {
-                            PointX centerF = getResultCenter(resFilter[y]);
-                            if (abs(centerF.y - centerResult.y) <= 30 &&
-                                abs(centerF.x - centerResult.x) <= 30) // 两向都接近才算重复
-                            {
-                                newFork = false;
-                                break;
-                            }
-                        }
-                        if (newFork)
-                        {
-                            resFilter.push_back(resFork[i]);
-                            std::cout << "[Park] Added fork[" << i << "] to filter (new fork)" << std::endl;
-                            added = true;
-                        }
-                        else if (resFork[i].score > resFilter[n].score) // 更新数据
-                        {
-                            resFilter[n] = resFork[i];
-                            std::cout << "[Park] Updated fork[" << n << "] in filter (higher score)" << std::endl;
-                            added = true;
+                            newFork = false;
+                            break;
                         }
                     }
+                    if (newFork)
+                        resFilter.push_back(resFork[i]);
                     else if (resFork[i].score > resFilter[n].score) // 更新数据
-                    {
                         resFilter[n] = resFork[i];
-                        std::cout << "[Park] Updated fork[" << n << "] in filter (closer but higher score)" << std::endl;
-                        added = true;
-                    }
                 }
-            }
-            if (!added)
-            {
-                std::cout << "[Park] Fork[" << i << "] not added to filter (duplicate or invalid)" << std::endl;
+                else if (resFork[i].score > resFilter[n].score) // 更新数据
+                    resFilter[n] = resFork[i];
             }
         }
     }
-
-    std::cout << "[Park] Final resFilter size: " << resFilter.size() << std::endl;
 
     if (resFilter.size() == 1) // 一个车位
-    {
         resSpot = resFilter;
-        std::cout << "[Park] Returning 1 spot" << std::endl;
-    }
     else if (resFilter.size() == 2) // 两个车位标识
     {
-        std::cout << "[Park] Found 2 spots!" << std::endl;
-        std::cout << "[Park] Spot 0: y=" << resFilter[0].y << ", center_y=" << (resFilter[0].y + resFilter[0].height / 2) << std::endl;
-        std::cout << "[Park] Spot 1: y=" << resFilter[1].y << ", center_y=" << (resFilter[1].y + resFilter[1].height / 2) << std::endl;
-
         if ((resFilter[0].y + resFilter[0].height / 2) < (resFilter[1].y + resFilter[1].height / 2))
-        {
             resSpot = resFilter;
-            std::cout << "[Park] Spots in original order" << std::endl;
-        }
         else // 车位号重新排序
         {
             resSpot.push_back(resFilter[1]);
             resSpot.push_back(resFilter[0]);
-            std::cout << "[Park] Spots reordered" << std::endl;
         }
     }
-    else
-    {
-        std::cout << "[Park] Unexpected resFilter size: " << resFilter.size() << std::endl;
-    }
 
-    std::cout << "[Park] Returning " << resSpot.size() << " spots" << std::endl;
     return resSpot;
 }
 

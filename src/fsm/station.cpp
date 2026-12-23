@@ -188,7 +188,6 @@ void FsmStation::run(Mat &img)
     {
         params->ctrl.stop = true;
         stopCounter++;
-        printf("[Station] Stop %d/30\n", stopCounter);
         if (stopCounter > 30) // 停车约1秒
         {
             printf("[Station] Stop end, resume\n");

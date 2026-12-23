@@ -1,7 +1,7 @@
 {
   "通用配置参数": {
-    "velLow": 1.0,
-    "velHigh": 1.0,
+    "velLow": 0.87,
+    "velHigh": 0.87,
     "velSlow": 0.8,
     "velPark": 0.5,
     "velCurve": 0.8,
@@ -27,10 +27,10 @@
     "overlap": 0.25,
     "score": 0.2,
     "binary": 160,
-    "model": "../res/models/yolov3_mobilenet_v1",
+    "model": "../res/models/yolov3_12cls_20261209",
     "video": "/dev/video0",
     "alertTarget": "limit",
-    "yforkExitFrames": 45
+    "yforkExitFrames": 20
   },
   "圈数配置": {
     "totalLaps": 3,
@@ -108,10 +108,10 @@
     "velSlow": "慢性区速度: 0.35m/s",
     "velPark": "停车场速度: 0.5m/s",
     "velCurve": "连续弯道速度: 1.0m/s",
-    "velBusy": "施工区速度: 0.4m/s（出区后持续到下一圈斑马线换圈）",
+    "velBusy": "施工区速度: 0.4m/s（出区左转后保持1秒）",
     "velStop": "停车区速度: 0.7m/s",
     "velCross": "斑马线速度: 0.7m/s",
-    "velYfork": "Y型岔路口速度: 0.4m/s",
+    "velYfork": "Y型岔路口速度: 0.6m/s",
     "runP1": "一阶比例系数：直线控制量: 2.2",
     "runP2": "二阶比例系数：弯道控制量: 0.006",
     "turnP": "一阶比例系数：转弯控制量: 3.5",

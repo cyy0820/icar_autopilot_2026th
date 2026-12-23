@@ -343,6 +343,7 @@ public:
     int yforkBranch = 0;                // yfork分支：0=无, 1=左, 2=右
     int lapTask = 0;                    // 本圈已选任务：0=未选, 1=施工区, 2=停车场, 3=Y岔路（换圈清零）
     bool busyZone = false;              // 施工区标志（station据此调整检测参数）
+    int busyZoneCountdown = 0;          // 施工区限速解除倒计时（帧）：出区左转结束后开始，减到0解除 busyZone
     bool takeoverJustEnded = false;     // 手动接管刚结束（station据此复位计数）
     int alertCountdown = 0;             // 蜂鸣器报警倒计时（帧数）
     int alertDecelCount = 0;            // 报警目标减速倒计时（帧数）

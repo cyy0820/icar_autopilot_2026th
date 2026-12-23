@@ -70,6 +70,6 @@ private:
   void setStep(Step st);
   void reset(); // 复位流程状态
   void replanTracking(bool left);
-  bool findSymbols(vector<PredictResult> results, int label);
+  bool findSymbols(vector<PredictResult> results, int label, float minScore = 0.0f);
   void curtailTracking(bool left);
 };

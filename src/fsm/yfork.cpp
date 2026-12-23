@@ -364,22 +364,7 @@ bool FsmYfork::detectYfork(Mat &img)
     else
         countForkHit = 0;
 
-    // 诊断日志：每 30 帧打印一次候选框，触发时打印明细（排查 choice 被认成 fork）
-    static int dbgFrame = 0;
-    dbgFrame++;
-    bool hitNow = (countForkHit >= 3);
-    if (hitNow || (dbgFrame % 30 == 0 && forkScore > 0.0f))
-    {
-        printf("[Yfork-dbg] frame=%d hit=%d cnt=%d fork=%.2f choice=%.2f split=%d |", frameNo, hitNow, countForkHit, forkScore, choiceScore, (int)params->track->spurroad.size());
-        for (int i = 0; i < params->results.size(); i++)
-        {
-            const PredictResult &r = params->results[i];
-            printf(" %s%.2f(%d,%d,%dx%d)", r.label.c_str(), r.score, r.x, r.y, r.width, r.height);
-        }
-        printf("\n");
-    }
-
-    return hitNow;
+    return countForkHit >= 3;
 }
 
 /**

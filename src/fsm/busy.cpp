@@ -66,38 +66,27 @@ void FsmBusy::run(Mat &img)
     if (params->lapTask != 0 && params->lapTask != 1)
         return;
 
+    // 出区左转后延时解除施工区限速：1 秒（30fps × 1s = 30 帧）
+    if (params->busyZoneCountdown > 0)
+    {
+        params->busyZoneCountdown--;
+        if (params->busyZoneCountdown == 0)
+        {
+            params->busyZone = false;
+            printf("[Busy] 出区1秒，解除施工区限速\n");
+            fflush(stdout);
+        }
+    }
+
     resultObs = PredictResult();
 
-    // 调试：步骤变化 + ENABLE 阶段的箭头情况（每 15 帧一行，防刷屏）
+    // 调试：步骤变化
     {
         static int lastStep = -1;
         if ((int)step != lastStep)
         {
             printf("[Busy] step -> %d (lap=%d)\n", (int)step, params->currentLap);
             lastStep = (int)step;
-        }
-        static int dbgCnt = 0;
-        if (step == Step::ENABLE && (++dbgCnt % 15 == 0))
-        {
-            int nBusy = 0, nChoice = 0;
-            int bestY = 0, bestCenterY = -1;
-            for (int i = 0; i < (int)params->results.size(); i++)
-            {
-                if (params->results[i].type == LABEL_BUSY)
-                    nBusy++;
-                if (params->results[i].type == LABEL_CHOICE)
-                {
-                    nChoice++;
-                    if (params->results[i].y > bestY &&
-                        params->results[i].width < 120 && params->results[i].height < 120)
-                    {
-                        bestY = params->results[i].y;
-                        bestCenterY = bestY + params->results[i].height / 2;
-                    }
-                }
-            }
-            printf("[Busy-dbg] timeout=%d busy=%d choice=%d centerY=%d (need>%d)\n",
-                   timeout, nBusy, nChoice, bestCenterY, (int)(ROWSIMAGE * 0.35));
         }
     }
 
@@ -106,42 +95,15 @@ void FsmBusy::run(Mat &img)
     case Step::NONE: // AI未识别：等待施工区标志(busy)
     {
         // 只要有 busy 牌子出现在画面里就累计（不要求够近、不要求连续）：
-        // 远处小牌常常只闪现一两帧，真正的"转向时机"交给 ENABLE 阶段的 choice 箭头。
+        // 识别到 busy 标志即确认施工区任务并直接进入左转引导（不再依赖 choice 箭头）。
         bool busyNow = false;
         for (int i = 0; i < params->results.size(); i++)
-            if (params->results[i].type == LABEL_BUSY)
+            if (params->results[i].type == LABEL_BUSY &&
+                params->results[i].score >= 0.65f) // 施工区标志置信度≥65%
             {
                 busyNow = true;
                 break;
             }
-
-        // 调试：每 15 帧报一次，并把画面里前 6 个检测框全打出来（看施工区附近模型认到什么）
-        {
-            static int nCnt = 0;
-            if (++nCnt % 15 == 0)
-            {
-                int nBusy = 0, bestBottom = -1;
-                char buf[256] = {0};
-                int off = 0;
-                for (int i = 0; i < (int)params->results.size() && i < 6; i++)
-                {
-                    const PredictResult &r = params->results[i];
-                    if (r.type == LABEL_BUSY)
-                    {
-                        nBusy++;
-                        int b = r.y + r.height;
-                        if (b > bestBottom)
-                            bestBottom = b;
-                    }
-                    off += snprintf(buf + off, sizeof(buf) - off, " %d(%.2f,%d,%d,%dx%d)",
-                                    r.type, r.score, r.x, r.y, r.width, r.height);
-                    if (off > (int)sizeof(buf) - 60)
-                        break;
-                }
-                printf("[Busy-dbg] NONE busy=%d bestBottom=%d countRec=%d |%s\n",
-                       nBusy, bestBottom, countRec, buf);
-            }
-        }
 
         if (busyNow)
             countRec++;
@@ -152,53 +114,15 @@ void FsmBusy::run(Mat &img)
             params->lapTask = 1; // 锁定本圈任务：施工区
             printf("[Task] lap=%d -> 施工区\n", params->currentLap);
             fflush(stdout);
-            setStep(Step::ENABLE); // 确认进入施工区
-        }
-        break;
-    }
-
-    case Step::ENABLE: // 与停车场ENABLE一致，区域标志改为施工区busy
-    {
-        countSes++;
-        if (!params->ctrl.stop)
-            timeout++;
-        if (timeout > 80)
-        {
-            reset();
-            break;
-        }
-
-        if (findSymbols(params->results, LABEL_BUSY))
-            countSes = 0;
-        if (countSes > 30) // 与停车场相同：区域标志消失后的转向兜底
-            setStep(Step::FORKIN);
-
-        PredictResult choice;
-        choice.score = 0;
-        choice.y = 0;
-        for (int i = 0; i < params->results.size(); i++)
-        {
-            if (params->results[i].type == LABEL_CHOICE)
-            {
-                if (params->results[i].y > choice.y &&
-                    params->results[i].width < 120 && params->results[i].height < 120)
-                    choice = params->results[i];
-            }
-        }
-        if (choice.score > 0)
-        {
-            countSes = 0; // 看到入口箭头时仅根据位置触发，和停车场一致
-            if ((choice.y + choice.height / 2) > ROWSIMAGE * 0.35)
-                countRec++;
-            if (countRec > 1)
-                setStep(Step::FORKIN);
+            setStep(Step::FORKIN); // 识别到busy直接进入左转引导
         }
         break;
     }
 
     case Step::FORKIN: // 使用停车场同款左转补线，施工区不根据gate结束转向
     {
-        params->busyZone = true; // 施工区限速驻留：出区后继续保持，直到下一圈斑马线换圈
+        params->busyZone = true;       // 施工区限速驻留
+        params->busyZoneCountdown = 0; // 重新进区，取消待解除的倒计时
         timeout++;
         replanTracking(true);
         const bool finished = timeout > 89; // 入弯保持约3秒（30fps × 3s = 90帧）
@@ -263,6 +187,9 @@ void FsmBusy::run(Mat &img)
 
         if (timeout > 29) // 转向超时（延长0.5s：14帧 + 15帧）
         {
+            params->busyZoneCountdown = 30; // 出区左转结束后再保持限速 1 秒（30fps × 1s）
+            printf("[Busy] 出区左转完成，1秒后解除限速\n");
+            fflush(stdout);
             setStep(Step::NONE);       // 回到起始状态
         }
         break;
@@ -357,11 +284,11 @@ void FsmBusy::replanTracking(bool left)
  * @return true
  * @return false
  */
-bool FsmBusy::findSymbols(vector<PredictResult> results, int label)
+bool FsmBusy::findSymbols(vector<PredictResult> results, int label, float minScore)
 {
     for (int i = 0; i < results.size(); i++)
     {
-        if (results[i].type == label) // AI标志
+        if (results[i].type == label && results[i].score >= minScore) // AI标志
             return true;
     }
 
@@ -413,5 +340,6 @@ void FsmBusy::resetLap()
 {
     reset();
     manualTakeover = false;
-    params->busyZone = false; // 换圈（识别到斑马线）后解除施工区限速
+    params->busyZone = false;        // 换圈（识别到斑马线）后解除施工区限速
+    params->busyZoneCountdown = 0;   // 取消未到期的延时解除
 }

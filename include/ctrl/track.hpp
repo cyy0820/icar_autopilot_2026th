@@ -43,6 +43,7 @@ public:
     uint16_t rowCutBottom = 20;     // 图像底部切行
 
     void handle(Mat img);
+    void handle(Mat img, uint16_t rowStart); // 指定起始扫描行（如跳过车下斑马线）
     void handle(bool isResearch, uint16_t rowStart);
     void drawImage(Mat &img);
     double stdevEdgeCal(vector<PointX> &v_edge, int img_height);

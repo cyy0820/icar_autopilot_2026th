@@ -94,6 +94,48 @@ struct PointX
 };
 
 /**
+ * @brief 检测框内是否以绿色为主
+ *
+ * 用于排除绿底“通行”箭头被模型误判成停车场（park）：停车牌是蓝底，
+ * 统计框内高饱和像素的色相，绿色明显多于蓝色即判为绿色标志。
+ *
+ * @param img 彩色图像
+ * @param res 检测结果
+ * @return true 绿色标志
+ */
+inline bool isGreenSign(const Mat &img, const PredictResult &res)
+{
+    if (img.empty())
+        return false;
+
+    Rect box(res.x, res.y, res.width, res.height);
+    box &= Rect(0, 0, img.cols, img.rows); // 裁剪到图像范围内
+    if (box.width < 8 || box.height < 8)
+        return false;
+
+    Mat hsv;
+    cvtColor(img(box), hsv, COLOR_BGR2HSV);
+
+    int green = 0, blue = 0;
+    for (int y = 0; y < hsv.rows; y++)
+    {
+        const Vec3b *p = hsv.ptr<Vec3b>(y);
+        for (int x = 0; x < hsv.cols; x++)
+        {
+            const uchar h = p[x][0], s = p[x][1], v = p[x][2];
+            if (s < 70 || v < 30) // 白色箭头/背景忽略
+                continue;
+            if (h >= 30 && h <= 90)
+                green++;
+            else if (h >= 95 && h <= 145)
+                blue++;
+        }
+    }
+
+    return green > 50 && green > blue * 3 / 2;
+}
+
+/**
  * @brief 存储图像至本地
  *
  * @param image 需要存储的图像
