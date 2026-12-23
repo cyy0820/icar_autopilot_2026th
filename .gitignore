@@ -3,6 +3,10 @@ build/
 *.o
 *.a
 *.so
+# 模型目录里的 .so 是 PPNC 推理必需的，要进仓库：
+# deploy_paddle.so 不会自动生成，缺了它程序启动即崩溃；nms.tar.so 虽可运行时生成，也一并带上
+!res/models/*/deploy_paddle.so
+!res/models/*/nms.tar.so
 
 # 板卡上的备份（同模型的不同版本，每份几十 MB）
 res/models/yolov3_mobilenet_v1_15cls_20261021/
